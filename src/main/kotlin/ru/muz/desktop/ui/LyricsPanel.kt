@@ -35,7 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
+import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -342,17 +342,34 @@ fun QueueView(model: AriaModel) {
         EmptyState(Icons.Filled.QueueMusic, "Очередь пуста", "Включите плейлист или волну")
         return
     }
+    var query by remember { mutableStateOf("") }
+    val matches = remember(s.queue, query) { matchingQueueIndices(s.queue, query) }
+    val filtering = query.isNotBlank()
     val state = rememberLazyListState(initialFirstVisibleItemIndex = s.index.coerceAtLeast(0))
-    val upcoming by remember(s.queue, s.index) { derivedStateOf { s.queue.size - s.index - 1 } }
-    LazyColumn(state = state, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp), modifier = Modifier.fillMaxSize()) {
-        item {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Далее: $upcoming", color = SoftText, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                if (s.source.wave) Text("«Моя волна» подгружается сама", color = SoftText, fontSize = 12.sp)
+    var locate by remember { mutableStateOf(0) }
+    LaunchedEffect(query, locate) {
+        state.scrollToItem(if (filtering) 0 else s.index.coerceAtLeast(0))
+    }
+    Column(Modifier.fillMaxSize()) {
+        FilterField(query, Modifier.fillMaxWidth().padding(horizontal = 12.dp), "Найти в очереди") { query = it }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            val label = when {
+                filtering -> "Найдено: ${matches.size}"
+                s.source.wave -> "Моя волна · Далее: ${s.queue.size - s.index - 1}"
+                else -> "Далее: ${s.queue.size - s.index - 1}"
             }
+            Text(label, color = SoftText, fontSize = 12.sp, modifier = Modifier.weight(1f))
+            Text("К текущему", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clickable { query = ""; locate++ }.padding(vertical = 4.dp))
         }
-        itemsIndexed(s.queue, key = { i, t -> "$i:${t.id}" }) { index, track ->
-            QueueRow(model, track, index, index == s.index, s.isPlaying, past = index < s.index)
+        if (matches.isEmpty()) {
+            EmptyState(Icons.Filled.QueueMusic, "Совпадений нет", "Попробуйте другое название или имя исполнителя")
+        } else {
+            LazyColumn(state = state, contentPadding = PaddingValues(horizontal = 8.dp), modifier = Modifier.fillMaxSize()) {
+                items(matches, key = { i -> "$i:${s.queue[i].id}" }) { index ->
+                    QueueRow(model, s.queue[index], index, index == s.index, s.isPlaying, past = index < s.index)
+                }
+            }
         }
     }
 }
@@ -361,9 +378,9 @@ fun QueueView(model: AriaModel) {
 private fun QueueRow(model: AriaModel, track: ru.muz.yandex.YandexClient.Track, index: Int, current: Boolean, playing: Boolean, past: Boolean) {
     val (source, hovered) = rememberHover()
     androidx.compose.foundation.ContextMenuArea(items = {
-        listOf(
+        listOfNotNull(
             androidx.compose.foundation.ContextMenuItem("Играть") { model.player.jumpTo(index) },
-            androidx.compose.foundation.ContextMenuItem("Убрать из очереди") { model.player.removeAt(index) },
+            if (current) null else androidx.compose.foundation.ContextMenuItem("Убрать из очереди") { model.player.removeAt(index) },
             androidx.compose.foundation.ContextMenuItem("Открыть исполнителя") { model.openArtist(track) },
             androidx.compose.foundation.ContextMenuItem("Скопировать ссылку") { model.copyLink(track) },
         )

@@ -11,6 +11,8 @@ There is also [Aria for Android](https://github.com/Dev-Angel-7553/Aria-Android)
 
 ## Features
 
+- Search the queue by title and artist, or jump back to the current track.
+- Hover over the seek bar to preview the time and synced lyrics.
 - home with My Wave, collections, playlists and the chart
 - search for tracks, artists, albums and playlists
 - collection: Liked, playlists, albums
