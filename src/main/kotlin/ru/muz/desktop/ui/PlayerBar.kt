@@ -40,12 +40,22 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.onPointerEvent
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.runtime.key
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.input.pointer.PointerIcon
@@ -123,10 +133,9 @@ fun PlayerBar(model: AriaModel) {
 @Composable
 fun Transport(model: AriaModel, s: PlayerSnapshot, modifier: Modifier = Modifier, large: Boolean = false) {
     val player = model.player
-    var seeking by remember { mutableStateOf(false) }
-    var seekValue by remember { mutableFloatStateOf(0f) }
+    var seekValue by remember(s.current?.id) { mutableStateOf<Float?>(null) }
     val duration = s.durationMs.coerceAtLeast(1)
-    val position = if (seeking) (seekValue * duration).toLong() else s.positionMs
+    val position = seekValue?.let { (it * duration).toLong() } ?: s.positionMs
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (large) 18.dp else 8.dp)) {
             RoundIcon(Icons.Filled.Shuffle, "Перемешать", active = s.shuffle, size = if (large) 44.dp else 34.dp) { player.toggleShuffle() }
@@ -149,21 +158,11 @@ fun Transport(model: AriaModel, s: PlayerSnapshot, modifier: Modifier = Modifier
         }
         Row(Modifier.fillMaxWidth().padding(top = if (large) 10.dp else 2.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(formatTime(position), color = SoftText, fontSize = 11.sp, modifier = Modifier.width(44.dp), textAlign = TextAlign.End)
-            ThinSlider(
-                value = (position.toFloat() / duration).coerceIn(0f, 1f),
-                buffered = s.buffered,
-                trackHeight = model.settings.seekStyle.trackHeight.dp,
-                color = if (model.settings.accentControls) Accent else MaterialTheme.colorScheme.onSurface,
-                onChange = {
-                    seeking = true
+            key(s.current?.id) {
+                SeekBar(model, s, position, seekValue, Modifier.weight(1f).padding(horizontal = 10.dp)) {
                     seekValue = it
-                },
-                onFinished = {
-                    seeking = false
-                    player.seek((it * duration).toLong())
-                },
-                modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
-            )
+                }
+            }
             Text(formatTime(s.durationMs), color = SoftText, fontSize = 11.sp, modifier = Modifier.width(44.dp))
         }
         if (s.message.isNotBlank() && !large) {
@@ -231,4 +230,75 @@ internal fun Volume(model: AriaModel, s: PlayerSnapshot) {
         modifier = Modifier.width(110.dp).padding(end = 8.dp),
     )
     Spacer(Modifier.width(4.dp))
+}
+
+private class SeekPopupPosition(val fraction: Float) : PopupPositionProvider {
+    override fun calculatePosition(
+        anchorBounds: IntRect,
+        windowSize: IntSize,
+        layoutDirection: LayoutDirection,
+        popupContentSize: IntSize,
+    ): IntOffset {
+        val x = anchorBounds.left + (anchorBounds.width * fraction).toInt() - popupContentSize.width / 2
+        return IntOffset(
+            x.coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0)),
+            (anchorBounds.top - popupContentSize.height).coerceAtLeast(0),
+        )
+    }
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun SeekBar(
+    model: AriaModel,
+    s: PlayerSnapshot,
+    position: Long,
+    drag: Float?,
+    modifier: Modifier,
+    onDrag: (Float?) -> Unit,
+) {
+    var hover by remember { mutableStateOf<Float?>(null) }
+    val duration = s.durationMs
+    Box(modifier
+        .onPointerEvent(PointerEventType.Enter) {
+            if (size.width > 0) hover = (it.changes.first().position.x / size.width).coerceIn(0f, 1f)
+        }
+        .onPointerEvent(PointerEventType.Move) {
+            if (size.width > 0) hover = (it.changes.first().position.x / size.width).coerceIn(0f, 1f)
+        }
+        .onPointerEvent(PointerEventType.Exit) { hover = null }
+    ) {
+        ThinSlider(
+            value = (position.toFloat() / duration.coerceAtLeast(1)).coerceIn(0f, 1f),
+            buffered = s.buffered,
+            trackHeight = model.settings.seekStyle.trackHeight.dp,
+            color = if (model.settings.accentControls) Accent else MaterialTheme.colorScheme.onSurface,
+            onChange = { if (duration > 0) onDrag(it) },
+            onCancelled = { onDrag(null) },
+            onFinished = {
+                onDrag(null)
+                if (duration > 0) model.player.seek((it * duration).toLong())
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        val fraction = drag ?: hover
+        if (fraction != null && duration > 0) {
+            val time = (duration * fraction).toLong()
+            val line = previewLine(model.lyrics, time, model.settings.lyricsOffsetMs)
+            Popup(popupPositionProvider = SeekPopupPosition(fraction)) {
+                Row(
+                    Modifier.padding(bottom = 5.dp).widthIn(max = 340.dp)
+                        .clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.inverseSurface)
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(formatTime(time), color = MaterialTheme.colorScheme.inversePrimary,
+                        fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    if (line != null) Text(line, color = MaterialTheme.colorScheme.inverseOnSurface,
+                        modifier = Modifier.padding(start = 10.dp), fontSize = 13.sp,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
 }

@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.Icon
@@ -188,14 +189,19 @@ private fun Header(model: AriaModel, info: PageInfo, page: TrackPage, screen: Sc
 }
 
 @Composable
-fun FilterField(value: String, onChange: (String) -> Unit) {
+fun FilterField(
+    value: String,
+    modifier: Modifier = Modifier.width(240.dp),
+    hint: String = "Найти в списке",
+    onChange: (String) -> Unit,
+) {
     Row(
-        Modifier.width(240.dp).clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 14.dp, vertical = 9.dp),
+        modifier.clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 14.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Icons.Filled.Search, null, tint = SoftText, modifier = Modifier.size(18.dp))
         Box(Modifier.padding(start = 8.dp).weight(1f)) {
-            if (value.isEmpty()) Text("Найти в списке", color = SoftText, fontSize = 14.sp)
+            if (value.isEmpty()) Text(hint, color = SoftText, fontSize = 14.sp)
             BasicTextField(
                 value = value,
                 onValueChange = onChange,
@@ -204,6 +210,9 @@ fun FilterField(value: String, onChange: (String) -> Unit) {
                 cursorBrush = SolidColor(Accent),
                 modifier = Modifier.fillMaxWidth(),
             )
+        }
+        if (value.isNotEmpty()) {
+            RoundIcon(Icons.Filled.Close, "Очистить поиск", size = 20.dp) { onChange("") }
         }
     }
     Spacer(Modifier.height(0.dp))

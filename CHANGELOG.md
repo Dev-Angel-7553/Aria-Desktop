@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.1
+
+- Hover over the seek bar or drag it to preview the time and synced lyrics.
+- Filter the queue by title and artist and jump back to the current track.
+- Clear list filters in one click and hide the unavailable remove action for the playing track.
+
 ## 0.3.0
 
 - Removed legacy Yandex recommendations from Home and Collection

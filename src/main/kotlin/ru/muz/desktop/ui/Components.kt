@@ -182,10 +182,12 @@ fun ThinSlider(
     modifier: Modifier = Modifier,
     buffered: Float = 0f,
     onFinished: (Float) -> Unit = {},
+    onCancelled: () -> Unit = {},
     color: Color = MaterialTheme.colorScheme.onSurface,
     trackHeight: androidx.compose.ui.unit.Dp = 3.5.dp,
 ) {
     val changeValue by rememberUpdatedState(onChange)
+    val cancelGesture by rememberUpdatedState(onCancelled)
     val finishGesture by rememberUpdatedState(onFinished)
     val (source, hovered) = rememberHover()
     var dragging by remember { mutableStateOf(false) }
@@ -217,7 +219,10 @@ fun ThinSlider(
                         dragging = false
                         finishGesture(dragValue)
                     },
-                    onDragCancel = { dragging = false },
+                    onDragCancel = {
+                        dragging = false
+                        cancelGesture()
+                    },
                 ) { change, _ ->
                     dragValue = (change.position.x / size.width).coerceIn(0f, 1f)
                     changeValue(dragValue)
